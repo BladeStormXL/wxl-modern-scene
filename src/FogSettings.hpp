@@ -10,8 +10,9 @@ struct WXL_SETTINGS("Fog") FogSettings
 {
     /// On retail maps, the client's far clip (World::s_farClip, the farclip variable's) brought down to this many yards:
     /// the camera's far plane, so what lies past it is neither culled in nor drawn, and the far chunks are not loaded.
-    /// Never above the client's own; neither the variable nor the saved configuration is written. 0: the client's own.
-    WXL_SETTING(range(0, 1583), step = 25) float RetailViewDistance = 1000.0f;
+    /// Never above the client's own; neither the variable nor the saved configuration is written. 0 (the default): the
+    /// client's own, so the view follows the player's view distance.
+    WXL_SETTING(range(0, 1583), step = 25) float RetailViewDistance = 0.0f;
     /// The view's end fog: the scene fades into the fog's colour from RetailViewFogStart of the far clip to the far clip.
     /// Published for the draws that follow the fog (wxl.scene.fog). Off: no ramp, and the fog starts at the far clip.
     WXL_SETTING() bool RetailViewFog = true;
