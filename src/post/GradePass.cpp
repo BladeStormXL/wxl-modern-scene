@@ -17,7 +17,6 @@
 #include "post/ColorGrade.hpp"
 #include "post/GradePrograms.hpp"
 #include "post/GradeTables.hpp"
-#include "light/LightFeed.hpp"
 
 #include <wxl/GxNative.hpp>
 #include <wxl/Light.hpp>
@@ -202,10 +201,10 @@ namespace scene::post::grade
         uint32_t g_nativeRefusals = 0;
 
         /// Once a frame in place of the Direct3D 9 pass: the same table, fade and weights, written as a pass of the renderer.
-        void RenderNative(const wxl::GxNative& gx)
+        void RenderNative(const wxl::GxNative& gx, const wxl::Light& light)
         {
             WXL_LightState state{};
-            const bool have = scene::light::CameraLight(state);
+            const bool have = light.Table()->Current(&state) != 0;
             const uint32_t asked = g_force ? g_force : (have ? Select(state) : 0);
             g_fader.Update(asked, Seconds());
             if (asked != g_nativeAsked)
@@ -302,7 +301,7 @@ namespace scene::post::grade
         if (const wxl::GxNative* gx = native.Get(); gx && gx->Available())
         {
             if (kNativeProgramsBuilt)
-                RenderNative(*gx);
+                RenderNative(*gx, *service);
             return;
         }
         if (!rawDevice)
@@ -315,7 +314,7 @@ namespace scene::post::grade
         }
 
         WXL_LightState state{};
-        const bool have = scene::light::CameraLight(state);
+        const bool have = service->Table()->Current(&state) != 0;
         g_fader.Update(g_force ? g_force : (have ? Select(state) : 0), Seconds());
         Mix mix = g_fader.Current();
         if (!mix.Active() || g_broken)

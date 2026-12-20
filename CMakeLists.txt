@@ -22,13 +22,11 @@ set_target_properties(wxl-modern-scene-core PROPERTIES
 target_link_libraries(wxl-modern-scene-core PUBLIC WarcraftXL::sdk)
 
 # The light feed's maths and bookkeeping: the retail lighting state as the client's CurrentLight, the fog in the client's
-# terms, the zone light blends, where a light record comes from, a map lit by one Light. No client code. The DLL and the
-# tests link it.
+# terms, the zone light blends, where a light record comes from. No client code. The DLL and the tests link it.
 add_library(wxl-modern-scene-light STATIC
     src/light/FogModel.cpp
     src/light/LightBands.cpp
     src/light/LightOrigin.cpp
-    src/light/MapLock.cpp
     src/light/ZoneLights.cpp)
 set_target_properties(wxl-modern-scene-light PROPERTIES
     CXX_STANDARD 20

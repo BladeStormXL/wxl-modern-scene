@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// DayNight::LoadLightingBands, the zone light path, the map's lights at its load and the light tables as the 12340 client
-// image has them: addresses,
+// DayNight::LoadLightingBands, the zone light path and the light tables as the 12340 client image has them: addresses,
 // cdecl stack arguments, the caller's cleanup, and every CurrentLight, LightRec and LightParamsRec offset the feed relies on
 // (the bytes read in the stock image). The feed writes the same fields from the same stack arguments. Skipped (77) without
 // the client image (the path in WXL_WOW_EXE, or the first argument).
@@ -71,24 +70,6 @@ namespace
         Check(Bytes(0x007EBF52, {0x8D, 0x14, 0xC0}) && Bytes(0x007EBF58, {0x8D, 0x4C, 0x50, 0xEF}) && Bytes(0x007EBFB5, {0x8D, 0x14, 0x40}) &&
                   Bytes(0x007EBFB8, {0x8D, 0x44, 0x56, 0xFB}),
               "band ids: id * 18 - 17 + band and id * 6 - 5 + band");
-    }
-
-    void MapLoad()
-    {
-        // DayNight::LightLoad, followed for LockedLights: push ebp; mov ebp, esp, ending `mov esp, ebp; pop ebp; ret`: cdecl.
-        const uintptr_t load = off::DayNight::LightLoad;
-        Check(Bytes(load, {0x55, 0x8B, 0xEC, 0x51}) && Bytes(load + 0x157, {0x8B, 0xE5, 0x5D, 0xC3}),
-              "DayNight::LightLoad: cdecl, plain ret");
-        // Its caller DayNight::LoadMap pushes the map id then g_areaLights, calls it and cleans 8 bytes: the array the lock
-        // narrows is g_areaLights, its count at +4 and its records at +8.
-        const uintptr_t map = off::DayNight::LoadMap;
-        Check(Bytes(map + 0x0B, {0x50}) && AtAddress(map + 0x0C, {0x68}, off::DayNight::g_areaLights) &&
-                  Bytes(map + 0x16, {0xE8}) && *reinterpret_cast<const int32_t*>(map + 0x17) == static_cast<int32_t>(load - (map + 0x1B)) &&
-                  Bytes(map + 0x23, {0x83, 0xC4, 0x08}),
-              "DayNight::LoadMap calls LightLoad (g_areaLights, map id) and cleans 8 bytes");
-        Check(off::DayNight::g_areaLightCount == off::DayNight::g_areaLights + 4 &&
-                  off::DayNight::g_areaLightData == off::DayNight::g_areaLights + 8,
-              "g_areaLights: count at +4, records at +8");
     }
 
     void Zones()
@@ -218,7 +199,6 @@ int main(int argc, char** argv)
     Offsets();
     Tables();
     Zones();
-    MapLoad();
     FogConstants();
     return wxl::stock::Result();
 }

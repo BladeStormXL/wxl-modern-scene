@@ -257,12 +257,12 @@ namespace scene::fog
                            cameraZ >= s.fogHeight ? "above" : "below", kOpaqueLeft * 100.0f, fog.opaqueDistance);
         }
 
-        /// The light state at the camera: wxl.light's (a locked map's one Light, light::CameraLight), else the map's last one
-        /// held (RetailFogHoldLight); then the fog style at the camera applied to its fog columns; `held` says the state is the
-        /// one held. False: no light state at the camera.
+        /// The light state at the camera: wxl.light's, else the map's last one held (RetailFogHoldLight); then the fog style at
+        /// the camera applied to its fog columns; `held` says the state is the one held. False: no light state at the camera.
         bool CameraState(WXL_LightState& state, const float (&camera)[3], bool& held)
         {
-            const bool answered = light::CameraLight(state);
+            const wxl::Light* service = g_light.Get();
+            const bool answered = service && service->Table()->Current && service->Table()->Current(&state) && state.valid;
             const int32_t map = MapId();
             const LightHold::Source source = g_hold.Resolve(answered, map, g_applied.RetailFogHoldLight, state);
             if (source == LightHold::Source::None)

@@ -41,8 +41,6 @@ wxl_add_unit_test(wxl-modern-scene-light-bands-test SOURCES LightBandsTest.cpp L
 wxl_add_unit_test(wxl-modern-scene-light-fog-test SOURCES LightFogTest.cpp LINK wxl-modern-scene-light)
 wxl_add_unit_test(wxl-modern-scene-light-zones-test SOURCES LightZonesTest.cpp LINK wxl-modern-scene-light)
 wxl_add_unit_test(wxl-modern-scene-light-origin-test SOURCES LightOriginTest.cpp LINK wxl-modern-scene-light)
-# A map lit by one Light (LockedLights): the setting's text, the Light of a map, the map's lights narrowed or left as they were.
-wxl_add_unit_test(wxl-modern-scene-light-lock-test SOURCES LightLockTest.cpp LINK wxl-modern-scene-light)
 
 # The client's functions the feed follows, beside the client image itself: addresses, stack arguments, the caller's cleanup
 # and every offset of CurrentLight, LightRec and LightParamsRec it writes or reads. Skipped (code 77) without the image,
