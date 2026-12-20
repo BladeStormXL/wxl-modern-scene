@@ -84,8 +84,19 @@ namespace scene::light
             int32_t map = -1;
             uint32_t lightId = 0;
             uint32_t paramsId = 0; // the Light's clear set
+            bool provider = false; // wxl.light holds the lock too: its Current answers the Light for every reader
         };
         Lock g_lock;
+
+        /// Hands the map's lock to wxl.light (version 2), so every reader of Current follows the one Light: `lightId` 0
+        /// clears it. False when wxl.light has no map locks or refuses the Light.
+        bool HandLock(int32_t mapId, uint32_t lightId)
+        {
+            const wxl::Light* service = g_service.Get();
+            if (!service || !service->CanLockMaps())
+                return false;
+            return service->Table()->SetMapLock(mapId, lightId) != 0 && lightId != 0;
+        }
 
         uint64_t NowMs()
         {
@@ -278,6 +289,9 @@ namespace scene::light
         /// told once per map entry. Any other map is left as the client made it.
         void LockMap(void* array, int32_t mapId)
         {
+            // The map left: its lock in wxl.light goes with it.
+            if (g_lock.provider)
+                HandLock(g_lock.map, 0);
             g_lock = Lock{};
             g_lock.map = mapId;
             if (!g_settings || !array)
@@ -321,6 +335,17 @@ namespace scene::light
                            mapId, lightId, light->m_lightParamsID[0], light->m_lightParamsID[1], light->m_lightParamsID[2],
                            light->m_gameFalloff[0], light->m_gameCoords[0], light->m_gameCoords[1], light->m_gameCoords[2], before,
                            LeftOut(records, count, mapId, light), g_lock.paramsId);
+            // wxl.light locked too: its Current, which the fog, the grading, the water and the renderer's environment read,
+            // is that Light's clear set everywhere on the map.
+            g_lock.provider = HandLock(mapId, lightId);
+            const wxl::Light* service = g_service.Get();
+            if (g_lock.provider)
+                wxl::Log::Info("light: map {} locked to Light {} in wxl.light: every reader of its Current gets that Light's clear set", mapId,
+                               lightId);
+            else
+                wxl::Log::Warn("light: map {}: wxl.light {} the lock to Light {}: only this extension's fog and grading follow it, other "
+                               "readers of wxl.light (water, the renderer's environment) follow the Lights around the camera",
+                               mapId, service && service->CanLockMaps() ? "refused" : "has no map locks (an older wxl-db2) for", lightId);
         }
 
         /// The After handler of FindAndAddZoneLight: the retail zone lights over `position` told to the client's near lights.
@@ -384,7 +409,8 @@ namespace scene::light
         if (!service)
             return false;
         const WXL_LightApi* table = service->Table();
-        if (Locked() && service->CanEvaluateParams())
+        // Held by wxl.light (g_lock.provider), the lock is in its Current; else this extension answers the Light's set itself.
+        if (Locked() && !g_lock.provider && service->CanEvaluateParams())
         {
             const float held = table->TimeOverride ? table->TimeOverride() : -1.0f;
             const float time = held >= 0.0f ? held : (table->WorldTimeHalfMinutes ? table->WorldTimeHalfMinutes() : 0.0f);

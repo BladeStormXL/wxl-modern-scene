@@ -31,8 +31,9 @@ namespace scene::light
         wxl::Interception m_load;
     };
 
-    /// The light state at the camera (wxl.light): on a map locked to one Light, that Light's clear set at the time of day
-    /// wxl.light's Current would take, whatever the place; otherwise wxl.light's Current. False: no state.
+    /// The light state at the camera: wxl.light's Current. On a map locked to one Light, Current is that Light's clear set
+    /// once the lock is handed to wxl.light (version 2, SetMapLock); with an older wxl.light, or a lock it refused, this
+    /// extension answers that set itself at the time of day Current would take, whatever the place. False: no state.
     bool CameraLight(WXL_LightState& out);
 
     /// Whether a retail set was served from the retail tables in the last second (the client's lighting runs each frame),
