@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The client's light feed: see LightFeed.hpp. The client's Light and LightParams tables already hold the retail rows (the
 // wxl-db2 extension joins them after the client's TransformLights); this file notes which records are the client's own,
-// answers DayNight::LoadLightingBands for the retail sets from wxl.light, and adds the retail zone lights to the client's.
+// answers DayNight::LoadLightingBands for the retail sets from wxl.light, adds the retail zone lights to the client's, and
+// narrows a locked map's lights to its one Light (LockedLights).
 
 #include "light/LightFeed.hpp"
 
@@ -9,6 +10,7 @@
 #include "light/CurrentLight.hpp"
 #include "light/LightBands.hpp"
 #include "light/LightOrigin.hpp"
+#include "light/MapLock.hpp"
 #include "light/ZoneLights.hpp"
 
 #include <wxl/Log.hpp>
@@ -29,6 +31,19 @@ namespace scene::light
     {
         using LoadLightingBandsFn = void(__cdecl*)(int32_t time, CurrentLight* light, const LightParamsRec* params);
         using FindAndAddZoneLightFn = void(__cdecl*)(const float* position);
+        /// DayNight::LightLoad (0x007ECB30, __cdecl): the map's lights into a TSGrowableArray<const LightRec*>, called by
+        /// DayNight::LoadMap with DayNight::g_areaLights at each map entry.
+        using LightLoadFn = void(__cdecl*)(void* lights, int32_t mapId);
+
+        /// TSGrowableArray<const LightRec*>: g_areaLights (0x00D39004) with its count at +4 (g_areaLightCount, 0x00D39008)
+        /// and its records at +8 (g_areaLightData, 0x00D3900C).
+        struct AreaLightArray
+        {
+            uint32_t alloc;
+            uint32_t count;
+            const LightRec** data;
+            uint32_t chunk;
+        };
 
         namespace off = wxl::offsets;
 
@@ -61,6 +76,16 @@ namespace scene::light
         bool g_missTold = false;
         uint64_t g_servedMs = 0;
         uint32_t g_servedParams = 0;
+
+        /// The map the world entered last locked to one Light (LockedLights), set at each DayNight::LightLoad; lightId 0: the
+        /// map is not locked.
+        struct Lock
+        {
+            int32_t map = -1;
+            uint32_t lightId = 0;
+            uint32_t paramsId = 0; // the Light's clear set
+        };
+        Lock g_lock;
 
         uint64_t NowMs()
         {
@@ -246,10 +271,62 @@ namespace scene::light
             return added;
         }
 
+        /// Whether the map the world is in is locked to one Light.
+        bool Locked() { return g_lock.lightId && g_lock.map == MapId(); }
+
+        /// The After handler of DayNight::LightLoad: on a map LockedLights names, the map's lights narrowed to its one Light,
+        /// told once per map entry. Any other map is left as the client made it.
+        void LockMap(void* array, int32_t mapId)
+        {
+            g_lock = Lock{};
+            g_lock.map = mapId;
+            if (!g_settings || !array)
+                return;
+            const MapLocks locks = ParseMapLocks(g_settings->LockedLights);
+            static std::string s_refusedTold;
+            if (!locks.refused.empty() && s_refusedTold != g_settings->LockedLights)
+            {
+                s_refusedTold = g_settings->LockedLights;
+                std::string refused;
+                for (const std::string& item : locks.refused)
+                    refused += (refused.empty() ? "\"" : ", \"") + item + "\"";
+                wxl::Log::Warn("light: LockedLights: {} not read (map:Light, two whole numbers, a map once, Light not 0)", refused);
+            }
+            const uint32_t lightId = LockedLightOf(locks, mapId);
+            if (!lightId)
+                return;
+            const ClientDb db{off::g_lightDB};
+            const auto* records = reinterpret_cast<const LightRec*>(db.Records());
+            const uint32_t count = CountOf(db);
+            const LightRec* light = FindLight(records, count, mapId, lightId);
+            auto* lights = static_cast<AreaLightArray*>(array);
+            if (!light)
+            {
+                wxl::Log::Warn("light: LockedLights names Light {} for map {}, which the client's Light table does not hold for that map: "
+                               "the map's lights left as the client chose them",
+                               lightId, mapId);
+                return;
+            }
+            const uint32_t before = lights->count;
+            if (!LockAreaLights(lights->data, lights->count, light))
+            {
+                wxl::Log::Warn("light: map {}: the client made no lights for it, Light {} not locked", mapId, lightId);
+                return;
+            }
+            g_lock.lightId = lightId;
+            g_lock.paramsId = static_cast<uint32_t>(light->m_lightParamsID[0]);
+            wxl::Log::Info("light: map {} lit by Light {} everywhere (LockedLights): its sets (clear {}, underwater {}, storm {}) at full "
+                           "weight, as inside its inner radius ({:.1f} yd of ({:.1f}, {:.1f}, {:.1f})); the client had {} lights for the map, "
+                           "{} of its positioned Lights and its zone lights left out; the light state at the camera is LightParams {}",
+                           mapId, lightId, light->m_lightParamsID[0], light->m_lightParamsID[1], light->m_lightParamsID[2],
+                           light->m_gameFalloff[0], light->m_gameCoords[0], light->m_gameCoords[1], light->m_gameCoords[2], before,
+                           LeftOut(records, count, mapId, light), g_lock.paramsId);
+        }
+
         /// The After handler of FindAndAddZoneLight: the retail zone lights over `position` told to the client's near lights.
         void AddRetailZoneLights(const float* position)
         {
-            if (!On() || !position)
+            if (!On() || !position || Locked())
                 return;
             const wxl::Light* service = g_service.Get();
             if (!service || !service->CanZoneLights())
@@ -289,6 +366,35 @@ namespace scene::light
             [](auto& call) { AddRetailZoneLights(call.template Arg<0>()); });
         if (!m_zones)
             wxl::Log::Warn("DayNight::FindAndAddZoneLight: not followed, the client's own zone lights");
+        // On a locked map the client's own zone lights (its built-in zone polygons) are left out too.
+        m_ownZones = wxl::Intercept<FindAndAddZoneLightFn, off::DayNight::FindAndAddZoneLight>().Before([](auto& call) {
+            if (Locked())
+                call.Return();
+        });
+        // DayNight::LoadMap calls LightLoad at each map entry: a locked map's lights are narrowed right after it.
+        m_load = wxl::Intercept<LightLoadFn, off::DayNight::LightLoad>().After(
+            [](auto& call) { LockMap(call.template Arg<0>(), call.template Arg<1>()); });
+        if (!m_load || !m_ownZones)
+            wxl::Log::Warn("DayNight::LightLoad or FindAndAddZoneLight: not followed, LockedLights has no effect on the client's lights");
+    }
+
+    bool CameraLight(WXL_LightState& out)
+    {
+        const wxl::Light* service = g_service.Get();
+        if (!service)
+            return false;
+        const WXL_LightApi* table = service->Table();
+        if (Locked() && service->CanEvaluateParams())
+        {
+            const float held = table->TimeOverride ? table->TimeOverride() : -1.0f;
+            const float time = held >= 0.0f ? held : (table->WorldTimeHalfMinutes ? table->WorldTimeHalfMinutes() : 0.0f);
+            if (!table->EvaluateParams(g_lock.paramsId, time, &out) || !out.valid)
+                return false;
+            out.lightId = g_lock.lightId;
+            out.paramsId = g_lock.paramsId;
+            return true;
+        }
+        return table->Current && table->Current(&out) && out.valid;
     }
 
     bool RetailServed(uint32_t* retailParamsId)
