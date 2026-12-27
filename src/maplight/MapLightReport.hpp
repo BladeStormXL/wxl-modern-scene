@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include "lamps/LampTeller.hpp"
 #include "maplight/State.hpp"
 
 namespace scene::maplight::report
@@ -16,6 +17,7 @@ namespace scene::maplight::report
     /// The settings changed (or were first read).
     void Configured(const Options& before, const Options& now, bool first);
 
-    /// The minute's lines (see State::TakeMinute); `microsPerTick` converts the counter the cost is read in.
-    void MinuteLines(const Minute& minute, const State& state, double microsPerTick);
+    /// The minute's lines (see State::TakeMinute), with what the renderer was told of the lamps; `microsPerTick` converts the
+    /// counter the cost is read in.
+    void MinuteLines(const Minute& minute, const State& state, const lamps::Teller::Minute& lamps, double microsPerTick);
 }

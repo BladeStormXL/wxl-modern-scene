@@ -113,6 +113,19 @@ namespace scene::maplight::report
                                places, c.stamps);
         }
 
+        /// The lamps told to the renderer; no line in a minute without any frame that took them.
+        void LampLine(const lamps::Teller::Minute& m, double microsPerTick)
+        {
+            if (!m.frames)
+                return;
+            const double frames = static_cast<double>(m.frames);
+            wxl::Log::Info("map lights lamps: last minute, {} frames told to the renderer, lamps a frame: {:.0f} of the map's file, {:.0f} of "
+                           "models, {:.2f} of the character; {:.1f} us a frame; {} lists sent, {} of them to be told again, {} refused",
+                           m.frames, static_cast<double>(m.lamps[0]) / frames, static_cast<double>(m.lamps[1]) / frames,
+                           static_cast<double>(m.lamps[2]) / frames, microsPerTick * static_cast<double>(m.ticks) / frames, m.sent, m.late,
+                           m.refused);
+        }
+
         void ServiceLines(const Minute& m)
         {
             const Served& s = m.served;
@@ -189,10 +202,11 @@ namespace scene::maplight::report
                            OnOff(now.flicker), OnOff(now.probe));
     }
 
-    void MinuteLines(const Minute& minute, const State& state, double microsPerTick)
+    void MinuteLines(const Minute& minute, const State& state, const lamps::Teller::Minute& lamps, double microsPerTick)
     {
         DrawLines(minute, state);
         CostLines(minute, state, microsPerTick);
         ServiceLines(minute);
+        LampLine(lamps, microsPerTick);
     }
 }

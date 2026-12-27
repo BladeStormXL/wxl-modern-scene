@@ -13,9 +13,9 @@ namespace scene::maplight
     void Start(const MapLightSettings* settings);
 
     /// The start of a world frame (OnWorldRender): the settings followed, a new map's file read and its lights made, the
-    /// colours written, the minute's lines told.
+    /// colours written, the frame's lamps asked for (lamps/LampFrame.hpp), the minute's lines told.
     void WorldFrame();
 
-    /// The world is left: the map's count told.
+    /// The world is left: the map's count told, the renderer's lamps emptied.
     void WorldLeave();
 }

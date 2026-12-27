@@ -71,6 +71,19 @@ set_target_properties(wxl-modern-scene-maplight PROPERTIES
 target_include_directories(wxl-modern-scene-maplight PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_link_libraries(wxl-modern-scene-maplight PUBLIC WarcraftXL::sdk)
 
+# The lamps told to a renderer that lights with lamps (wxl.gxlamps): the map's, a model light as three lamps, the character's,
+# and what is sent of them. No client code. The DLL and the tests link it. The service's wrapper includes windows.h.
+add_library(wxl-modern-scene-lamps STATIC
+    src/lamps/LampFit.cpp
+    src/lamps/LampSources.cpp
+    src/lamps/LampTeller.cpp)
+set_target_properties(wxl-modern-scene-lamps PROPERTIES
+    CXX_STANDARD 20
+    CXX_STANDARD_REQUIRED ON
+    MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+target_compile_definitions(wxl-modern-scene-lamps PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
+target_link_libraries(wxl-modern-scene-lamps PUBLIC wxl-modern-scene-maplight WarcraftXL::sdk)
+
 # The colour grading's maths: a lookup strip sampled, the pass's weights, the table a light state asks for, the fade from
 # one table to the next, the BLP header of a strip. No client code. The DLL and the tests link it.
 add_library(wxl-modern-scene-post STATIC
@@ -121,6 +134,7 @@ wxl_add_extension(wxl-modern-scene
         src/fog/FogFrame.cpp
         src/fog/FogStyleFile.cpp
         src/fog/ViewDistance.cpp
+        src/lamps/LampFrame.cpp
         src/maplight/MapLightFrame.cpp
         src/maplight/MapLightReport.cpp
         src/maplight/MapLightSelect.cpp
@@ -132,7 +146,7 @@ wxl_add_extension(wxl-modern-scene
     MANIFEST wxl.json
     SETTINGS src/SceneSettings.hpp src/LightSettings.hpp src/FogSettings.hpp src/MapLightSettings.hpp src/post/PostSettings.hpp
     LINK WarcraftXL::game wxl-modern-scene-gpu wxl-modern-scene-light wxl-modern-scene-fog wxl-modern-scene-maplight
-         wxl-modern-scene-post)
+         wxl-modern-scene-lamps wxl-modern-scene-post)
 target_include_directories(wxl-modern-scene PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
 # windows.h, included by the fog state's, the map lights' and the colour grading's files, must not define min and max.
 target_compile_definitions(wxl-modern-scene PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)

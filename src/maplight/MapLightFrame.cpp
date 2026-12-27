@@ -3,6 +3,7 @@
 
 #include "maplight/MapLightFrame.hpp"
 
+#include "lamps/LampFrame.hpp"
 #include "maplight/LightFile.hpp"
 #include "maplight/MapLightReport.hpp"
 #include "maplight/MapLightSelect.hpp"
@@ -146,7 +147,7 @@ namespace scene::maplight
             const uint64_t tsc = __rdtsc(), qpc = Qpc();
             const double perTick = tsc > g_clock.tsc ? Micros(qpc - g_clock.qpc) / static_cast<double>(tsc - g_clock.tsc) : 0.0;
             g_clock = {tsc, qpc};
-            report::MinuteLines(state.TakeMinute(), state, perTick);
+            report::MinuteLines(state.TakeMinute(), state, lamps::TakeMinute(), perTick);
         }
     }
 
@@ -179,11 +180,13 @@ namespace scene::maplight
         state.Frame(DayProgression(), static_cast<double>(GetTickCount64() % 3600000ull) / 1000.0, Camera());
         if (timed)
             state.CostCounts().colours += __rdtsc() - start;
+        lamps::WorldFrame();
         MinuteLines(state, GetTickCount64());
     }
 
     void WorldLeave()
     {
         report::MapLeft(State::Instance());
+        lamps::WorldLeave();
     }
 }

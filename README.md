@@ -7,6 +7,11 @@ act on the whole image (colour grading, ambient occlusion, sun shafts). Other ex
 through four services, `wxl.scene`, `wxl.scene.occlusion`, `wxl.scene.fog` and `wxl.maplight`, declared in the SDK (`wxl/Scene.hpp`,
 `wxl/SceneOcclusion.hpp`, `wxl/SceneFog.hpp`, `wxl/MapLight.hpp`).
 
+A renderer that lights with lamps (`wxl.gxlamps`, declared in `wxl/GxLamps.hpp`) is told those of the world in each frame, before
+the ground is drawn: the lights of the map's file, the client's model lights (each as at most three lamps that end within 60
+yards), and a white one the player's character carries, which does not light its bearer. Without such a renderer nothing is
+read or told.
+
 ## Build
 
 An x86 (Win32) DLL against the WarcraftXL SDK 1.2. From Linux, with the SDK's mingw-w64 toolchain:

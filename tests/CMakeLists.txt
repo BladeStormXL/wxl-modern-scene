@@ -107,6 +107,18 @@ target_compile_definitions(wxl-modern-scene-maplight-service-test PRIVATE WIN32_
 # A draw's places filled again by the lights' choice, the kept choices, the draw's counts and the probe.
 wxl_add_unit_test(wxl-modern-scene-maplight-draw-test SOURCES MapLightDrawTest.cpp LINK wxl-modern-scene-maplight)
 
+# The lamps told to the renderer (src/lamps): a model light as three lamps against the client's curve over made-up lights, and
+# with WXL_LAMP_MODELS in the environment (a folder searched for .m2 files) over the lights of real models, whose greatest and
+# mean error it prints; without it that part is skipped.
+wxl_add_unit_test(wxl-modern-scene-lamp-fit-test SOURCES LampFitTest.cpp LINK wxl-modern-scene-lamps)
+# What is told, on a made-up service: the map's lamps, the models', the character's, a new session, a refused list, a map left;
+# the time of lists of 113 and 1,024 lamps is printed.
+wxl_add_unit_test(wxl-modern-scene-lamp-tell-test SOURCES LampTellTest.cpp LINK wxl-modern-scene-lamps)
+target_compile_definitions(wxl-modern-scene-lamp-tell-test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
+# The client's functions and fields the lamps are read from, beside the client image (see the light stock test).
+wxl_add_stock_test(wxl-modern-scene-lamp-stock-test SOURCES LampStockTest.cpp LINK wxl-modern-scene-lamps)
+set_tests_properties(wxl-modern-scene-lamp-stock-test PROPERTIES SKIP_RETURN_CODE 77)
+
 # The passes that act on the whole image (src/post): the colour grading's arithmetic (strip sampling, weights, table
 # selection, fading, BLP header) on made-up tables, and the native sun shafts' parameter block and pass flags (no client,
 # no renderer).

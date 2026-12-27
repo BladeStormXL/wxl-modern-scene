@@ -13,6 +13,7 @@
 #include "api/Service.hpp"
 #include "fog/FogFrame.hpp"
 #include "gpu/Programs.hpp"
+#include "lamps/LampFrame.hpp"
 #include "light/LightFeed.hpp"
 #include "maplight/MapLightFrame.hpp"
 #include "maplight/MapLightSelect.hpp"
@@ -39,6 +40,7 @@ class SceneExtension : public Extension
     Settings<PostSettings>     postSettings;
     scene::light::Feed         lightFeed;
     scene::maplight::Hooks     mapLightHooks;
+    scene::lamps::Hook         lampHook;
     Interception               releasing;
     Interception               released;
     Interception               mapObjectsDrawn;
@@ -92,6 +94,8 @@ class SceneExtension : public Extension
         mapLightSettings.Start();
         scene::maplight::Start(&mapLightSettings.Values());
         mapLightHooks.Start();
+        // The map's lamps, the models' and the character's told to a renderer that lights with lamps (wxl.gxlamps).
+        lampHook.Start();
 
         // The passes that act on the whole image: the colour grading's programs compiled here too (a failed compile is
         // logged and leaves the grading off). The ambient occlusion runs at the second liquid pass before the other
