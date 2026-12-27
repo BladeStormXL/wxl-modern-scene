@@ -62,6 +62,29 @@ namespace scene::lamps
     /// The most lights gathered in a frame.
     inline constexpr size_t kGatheredMost = 4096;
 
+    /// What a model stands for on the map, from the entity its lighting callback is given: the scenery, which is the map's
+    /// doodads and those of its buildings (CMapDoodadDef, type bit 0x40 at +0x08, set by its constructor 0x007C21E0). The world's
+    /// objects are made of the same class by CWorld::ObjectCreate 0x00783500, which marks them (bit 0x10 of the flags at +0x7C) and
+    /// alone does: they are no scenery. Units, what is cast and what flies are of another class.
+    bool IsScenery(const void* entity);
+
+    /// The lights of the scenery's models in one frame of the scene. A light does not lead back to its model: they are noted as
+    /// the models are lit.
+    class Scenery
+    {
+    public:
+        Scenery() { m_lights.reserve(kGatheredMost); }
+        /// The `count` lights of a model, `stride` bytes from one to the next, in the scene's frame `stamp`: those of another
+        /// frame are forgotten.
+        void Add(uint32_t stamp, const SceneLight* first, uint32_t count, size_t stride);
+        /// Takes the lights noted in the frame `stamp` out of `lights`; the others keep their order.
+        void TakeOut(uint32_t stamp, std::vector<const SceneLight*>& lights);
+
+    private:
+        uint32_t m_stamp = 0;
+        std::vector<const SceneLight*> m_lights;
+    };
+
     /// The lamps of the model lights: up to three a light, in its place (LampFit.hpp).
     class ModelLamps
     {

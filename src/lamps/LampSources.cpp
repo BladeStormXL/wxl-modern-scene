@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <functional>
 #include <numbers>
 #include <numeric>
 
@@ -127,6 +128,33 @@ namespace scene::lamps
                     return;
                 lights.push_back(light);
             }
+    }
+
+    bool IsScenery(const void* entity)
+    {
+        if (!entity)
+            return false;
+        const uint8_t* bytes = static_cast<const uint8_t*>(entity);
+        return (bytes[0x08] & 0x40) && !(bytes[0x7C] & 0x10);
+    }
+
+    void Scenery::Add(uint32_t stamp, const SceneLight* first, uint32_t count, size_t stride)
+    {
+        if (stamp != m_stamp)
+        {
+            m_lights.clear();
+            m_stamp = stamp;
+        }
+        for (uint32_t i = 0; i < count; ++i)
+            m_lights.push_back(reinterpret_cast<const SceneLight*>(reinterpret_cast<const uint8_t*>(first) + i * stride));
+    }
+
+    void Scenery::TakeOut(uint32_t stamp, std::vector<const SceneLight*>& lights)
+    {
+        if (stamp != m_stamp || m_lights.empty() || lights.empty())
+            return;
+        std::sort(m_lights.begin(), m_lights.end(), std::less<>());
+        std::erase_if(lights, [&](const SceneLight* l) { return std::binary_search(m_lights.begin(), m_lights.end(), l, std::less<>()); });
     }
 
     ModelLamps::ModelLamps() : m_kept(1024) { m_lamps.reserve(WXL_GX_LAMPS_MAX_LAMPS); }

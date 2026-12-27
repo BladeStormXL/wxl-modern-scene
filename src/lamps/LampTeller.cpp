@@ -66,7 +66,10 @@ namespace scene::lamps
     {
         ++m_teller.Counts().frames;
         m_teller.Tell(api, 0, m_map.Make(frame.map, frame.generation, frame.colours, frame.camera));
-        Gather(frame.heads, frame.stamp, m_lights);
+        // A map whose scenery cannot be told apart from the rest has no model light at all.
+        Gather(frame.map && !frame.scenery ? nullptr : frame.heads, frame.stamp, m_lights);
+        if (frame.map && frame.scenery)
+            frame.scenery->TakeOut(frame.stamp, m_lights);
         m_teller.Tell(api, 1, m_models.Make(m_lights, frame.camera));
         WXL_GxLamp lamp;
         List character;

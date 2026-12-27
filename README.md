@@ -9,8 +9,10 @@ through four services, `wxl.scene`, `wxl.scene.occlusion`, `wxl.scene.fog` and `
 
 A renderer that lights with lamps (`wxl.gxlamps`, declared in `wxl/GxLamps.hpp`) is told those of the world in each frame, before
 the ground is drawn: the lights of the map's file, the client's model lights (each as at most three lamps that end within 60
-yards), and a white one the player's character carries, which does not light its bearer. Without such a renderer nothing is
-read or told.
+yards), and a white one the player's character carries, which does not light its bearer. On a map with lights of its file, the
+own lights of the scenery's models (the map's doodads and those of its buildings) are left out: the file has them already. Those
+of units, of what they carry, of the world's objects, of missiles and of spells are told on every map. Without such a renderer
+nothing is read or told.
 
 ## Build
 

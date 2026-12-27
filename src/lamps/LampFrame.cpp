@@ -15,6 +15,7 @@
 #include <wxl/offsets/CM2Model.hpp>
 #include <wxl/offsets/CM2Scene.hpp>
 #include <wxl/offsets/CM2Shared.hpp>
+#include <wxl/offsets/CMapStaticEntity.hpp>
 #include <wxl/offsets/CWorldScene.hpp>
 #include <wxl/offsets/M2Data.hpp>
 #include <wxl/offsets/M2ModelBone.hpp>
@@ -35,13 +36,21 @@ namespace scene::lamps
         using wxl::game::At;
 
         const wxl::Service<wxl::GxLamps> g_service;
-        bool g_due = false; ///< a world frame has begun and its lamps are not told yet
+        bool g_due = false;     ///< a world frame has begun and its lamps are not told yet
+        bool g_noted = false;   ///< the models are followed as they are lit
+        bool g_scenery = false; ///< the scenery's lights of this world frame are of use
 
         /// Made at the first frame that has a use for it, and kept.
         Lamps& All()
         {
             static Lamps& all = *new Lamps;
             return all;
+        }
+
+        Scenery& SceneryLights()
+        {
+            static Scenery& lights = *new Scenery;
+            return lights;
         }
 
         const WXL_GxLampsApi* Api()
@@ -54,6 +63,31 @@ namespace scene::lamps
         constexpr size_t kLightGrid = 0x24;
         /// CGxDevice::m_textureTarget: two of three words, the texture the first.
         constexpr size_t kTargetSize = off::CGxDevice::fields::m_textureTarget_1_m_apiSpecific - off::CGxDevice::fields::m_textureTarget_0_m_apiSpecific;
+
+        /// M2ModelLight: 0xD4 bytes, its CM2Light at +0x68 (CM2Model::AnimateST 0x00828A00).
+        constexpr size_t kModelLight = 0xD4, kModelLightLight = 0x68;
+
+        /// A model is being lit (CM2Model::SetupLighting 0x00831AF0): CM2Scene::Animate calls it for every model of the frame, and
+        /// it calls itself for what hangs from one. The lights of a model of the scenery, or of one that hangs from it, are noted.
+        void NoteLit(void* model)
+        {
+            namespace f = off::CM2Model::fields;
+            const auto* lights = At<const uint8_t*>(model, f::m_lights);
+            void* shared = At<void*>(model, f::m_shared);
+            void* data = lights && shared ? At<void*>(shared, off::CM2Shared::fields::m_data) : nullptr;
+            const uint32_t count = data ? At<uint32_t>(data, off::M2Data::fields::m_lights) : 0;
+            void* scene = At<void*>(model, f::m_scene);
+            if (!count || !scene || scene != *reinterpret_cast<void* const*>(off::World::s_m2Scene))
+                return;
+            void* root = model;
+            while (void* parent = At<void*>(root, f::m_attachParent))
+                root = parent;
+            // The argument is an entity of the map only for this callback.
+            if (At<uintptr_t>(root, f::m_lightingCallback) != off::CMapStaticEntity::ModelLightingCallback || !IsScenery(At<const void*>(root, f::m_lightingArg)))
+                return;
+            SceneryLights().Add(At<uint32_t>(scene, off::CM2Scene::fields::m_frameStamp), reinterpret_cast<const SceneLight*>(lights + kModelLightLight), count,
+                                kModelLight);
+        }
 
         /// The world is being drawn into a texture: not the picture the renderer lights.
         bool IntoTexture()
@@ -158,6 +192,7 @@ namespace scene::lamps
                 frame.heads = At<const SceneLight* const*>(scene, kLightGrid);
                 frame.stamp = At<uint32_t>(scene, off::CM2Scene::fields::m_frameStamp);
             }
+            frame.scenery = g_noted ? &SceneryLights() : nullptr;
             Carrier character;
             if (Character(scene, character))
                 frame.character = &character;
@@ -174,13 +209,26 @@ namespace scene::lamps
         m_told = wxl::Intercept<void(__cdecl*)(), off::CGUnit_C::UpdateMissileTrajectoryTargeting>().Before([](auto&) { Tell(); });
         if (!m_told)
             wxl::Log::Warn("lamps: the world's drawing could not be followed: no lamp is told to the renderer");
+        m_lit = wxl::Intercept<off::CM2Model::SetupLightingFn, off::CM2Model::SetupLighting>().Before([](auto& call) {
+            if (g_scenery)
+                NoteLit(call.template Arg<0>());
+        });
+        g_noted = static_cast<bool>(m_lit);
+        if (!g_noted)
+            wxl::Log::Warn("lamps: the models' lighting could not be followed: on a map with a light file no light of a model is told to "
+                           "the renderer");
     }
 
-    void WorldFrame() { g_due = true; }
+    void WorldFrame()
+    {
+        g_due = true;
+        const WXL_GxLampsApi* api = maplight::State::Instance().Active() ? Api() : nullptr;
+        g_scenery = api && api->Available();
+    }
 
     void WorldLeave()
     {
-        g_due = false;
+        g_due = g_scenery = false;
         if (const WXL_GxLampsApi* api = Api(); api && api->Available())
             All().Leave(api);
     }

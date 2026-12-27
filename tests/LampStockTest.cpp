@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // What the lamps are read from (src/lamps/LampFrame.cpp) as the 12340 client image has it: the place in the frame where they are
-// told, the scene's lights, a model's box and its matrices, the character's models and facing. Skipped (77) without the client
-// image (the path in WXL_WOW_EXE, or the first argument).
+// told, the scene's lights, a model's box and its matrices, its lights and what it stands for on the map, the character's models
+// and facing. Skipped (77) without the client image (the path in WXL_WOW_EXE, or the first argument).
 
 #include "StockImage.hpp"
 
@@ -12,6 +12,7 @@
 #include <wxl/offsets/CM2Model.hpp>
 #include <wxl/offsets/CM2Scene.hpp>
 #include <wxl/offsets/CM2Shared.hpp>
+#include <wxl/offsets/CMapStaticEntity.hpp>
 #include <wxl/offsets/M2Data.hpp>
 #include <wxl/offsets/M2ModelBone.hpp>
 #include <wxl/offsets/M2Sequence.hpp>
@@ -102,6 +103,34 @@ namespace
               "its bones +0x94, a bone's sequence +0x48, the sequences +0x20 of 64 bytes, a sequence's box +0x20");
     }
 
+    void SceneryModels()
+    {
+        // CM2Model::SetupLighting: the model it hangs from, the callback given the model, its lighting and the argument; then
+        // itself for each model that hangs from it.
+        const uintptr_t lit = off::CM2Model::SetupLighting;
+        Check(Bytes(lit + 0x09, {0x8B, 0x46, off::CM2Model::fields::m_attachParent}) && With(lit + 0x6D, {0x8B, 0x86}, off::CM2Model::fields::m_lightingCallback) &&
+                  With(lit + 0x77, {0x8B, 0x96}, off::CM2Model::fields::m_lightingArg) && Bytes(lit + 0x7D, {0x52, 0x57, 0x56, 0xFF, 0xD0}) && Called(lit + 0xA2) == lit,
+              "CM2Model::SetupLighting: parent +0x48, callback +0x2AC, its argument +0x2B0; called for what hangs from the model too");
+        uint32_t calls = 0;
+        for (uintptr_t at = off::CM2Scene::Animate; at < off::CM2Scene::Animate + 0x400; ++at)
+            calls += Called(at) == lit ? 1 : 0;
+        Check(calls > 0, "CM2Scene::Animate lights its models by it");
+        // CM2Model::AnimateST goes through the model's lights.
+        Check(With(0x00828A77, {0x39, 0x97}, off::M2Data::fields::m_lights) && With(0x00828A90, {0x8B, 0xB3}, off::CM2Model::fields::m_lights) &&
+                  Bytes(0x00828AF1, {0x8D, 0x4E, 0x68}) && With(0x00828B95, {0x81, 0x45, 0xF8}, 0xD4),
+              "a model's lights +0x1D0, their number at its data's +0x108, 0xD4 bytes each, the scene's light at +0x68");
+        // CMapStaticEntity::ModelLightingCallback is set in nine places, each with an entity of the map.
+        uint32_t set = 0;
+        for (uintptr_t at = 0x00401000; at < 0x009DD000; ++at)
+            set += Bytes(at, {0xC7, 0x80, 0xAC, 0x02, 0x00, 0x00, 0xD0, 0x0C, 0x78, 0x00}) ? 1 : 0;
+        Check(set == 9 && off::CMapStaticEntity::ModelLightingCallback == 0x00780CD0, "the callback of the map's entities, where it is set");
+        // CMapDoodadDef's constructor; CWorld::ObjectCreate, which makes the world's objects of the same class; the preparation of
+        // the map's doodads (0x007B5500), which passes over those.
+        Check(Bytes(0x007C232A, {0x66, 0x83, 0x4E, 0x08, 0x40}) && Bytes(0x007835E1, {0x81, 0x4E, 0x7C, 0x10, 0x20, 0x00, 0x00}) &&
+                  Bytes(0x007B56A6, {0xF6, 0x43, 0x7C, 0x10}),
+              "a doodad's type 0x40 at +0x08, the mark 0x10 at +0x7C of one that is an object of the world");
+    }
+
     void Character()
     {
         // CGUnit_C::GetObjectModel: the mount's model, else the unit's.
@@ -136,6 +165,7 @@ int main(int argc, char** argv)
     Place();
     Lights();
     Models();
+    SceneryModels();
     Character();
     return wxl::stock::Result();
 }

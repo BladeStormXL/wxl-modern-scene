@@ -20,7 +20,7 @@ namespace scene::lamps
         void Start();
 
     private:
-        wxl::Interception m_told;
+        wxl::Interception m_told, m_lit;
     };
 
     /// The start of a world frame (OnWorldRender) with a map: its lamps are told at the first pass of the hook after it.

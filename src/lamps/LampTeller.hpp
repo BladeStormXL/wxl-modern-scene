@@ -66,10 +66,13 @@ namespace scene::lamps
         Vec3 camera{};
         const SceneLight* const* heads = nullptr; ///< the heads of the world scene's lights, null for none
         uint32_t stamp = 0;                       ///< the number of the scene's frame
+        Scenery* scenery = nullptr;               ///< the lights of the scenery's models, null when they cannot be told apart
         const Carrier* character = nullptr;       ///< null: no character is in the world
     };
 
-    /// The three lists made and told.
+    /// The three lists made and told. On a map with lights of its file the scenery's models' own are not told: the file has the
+    /// lamps of that scenery already, and a doodad out of view takes its light along. When they cannot be told apart, no light
+    /// of a model is told there. Assumed: retail lights its maps by the file and not by its doodads' own lights.
     class Lamps
     {
     public:

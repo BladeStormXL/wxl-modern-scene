@@ -86,6 +86,7 @@ namespace
         std::vector<std::unique_ptr<SceneLight>> own;
         uint32_t stamp = 7;
         int scene = 0;
+        mutable Scenery scenery;
 
         /// Put in its square as the client does.
         void Link(SceneLight* l)
@@ -111,6 +112,7 @@ namespace
             Frame f;
             f.heads = heads.data();
             f.stamp = stamp;
+            f.scenery = &scenery;
             return f;
         }
     };
@@ -245,6 +247,76 @@ namespace
         frame.heads = nullptr;
         Tell(*lamps, frame);
         Check(ModelList().empty(), "a scene without lights has none");
+    }
+
+    /// The lights of the scenery's models on a map with a light file and on others.
+    void SceneryModels()
+    {
+        g_renderer = {};
+        // An entity of the map: its type at +0x08, its flags at +0x7C.
+        uint8_t entity[0x80] = {};
+        const auto is = [&](uint8_t type, uint8_t flags) {
+            entity[0x08] = type, entity[0x7C] = flags;
+            return IsScenery(entity);
+        };
+        Check(is(0x41, 0x00) && is(0x41, 0xEF), "a doodad of the map or of a building is scenery");
+        Check(!is(0x41, 0x10) && !is(0x21, 0x00) && !IsScenery(nullptr), "an object of the world, a unit and a model of no entity are not");
+
+        // A model of the scenery with two lights as the client keeps them, 0xD4 bytes apart; a torch in a hand; a spell.
+        constexpr size_t kStride = 0xD4;
+        alignas(SceneLight) uint8_t lamp[2 * kStride] = {};
+        const auto light = [&](size_t i) { return reinterpret_cast<SceneLight*>(lamp + i * kStride); };
+        Lights lights;
+        const SceneLight* torch = lights.Add({10.0f, 0.0f, 2.0f}, {1.0f, 0.6f, 0.3f});
+        const SceneLight* spell = lights.Add({30.0f, 0.0f, 2.0f}, {0.3f, 0.6f, 1.0f});
+        for (size_t i = 0; i < 2; ++i)
+        {
+            *light(i) = *torch;
+            light(i)->position = {-50.0f - 10.0f * static_cast<float>(i), 0.0f, 5.0f};
+            lights.Link(light(i));
+        }
+        const auto told = [&](const Vec3& place) {
+            return std::any_of(ModelList().begin(), ModelList().end(), [&](const WXL_GxLamp& l) { return l.place[0] == place.x; });
+        };
+        const auto rest = [&] { return told(torch->position) && told(spell->position); };
+        const auto scenery = [&] { return told(light(0)->position) || told(light(1)->position); };
+        const auto both = [&] { return told(light(0)->position) && told(light(1)->position); };
+
+        auto lamps = std::make_unique<Lamps>();
+        lights.scenery.Add(lights.stamp, light(0), 2, kStride);
+        Frame frame = lights.Of();
+        Tell(*lamps, frame);
+        Check(rest() && both(), "a map without a light file: every model's lights are told, the scenery's too");
+
+        const auto pool = PoolOf(maplighttest::MakeFile({Point(1, -50.0f, 0.0f, 5.0f, 1.0f, 12.0f)}));
+        frame.map = pool.get(), frame.generation = 1, frame.colours = 1;
+        Tell(*lamps, frame);
+        Check(rest() && !scenery() && MapList().size() == 1, "a map with one: the scenery's are left out, a unit's and a spell's stay");
+
+        // The next frame: nothing of the scenery is noted in it (it went out of view), then one more light than before.
+        ++lights.stamp;
+        for (const auto& l : lights.own)
+            l->stamp = lights.stamp;
+        frame = lights.Of(), frame.map = pool.get(), frame.generation = 1, frame.colours = 1;
+        Tell(*lamps, frame);
+        Check(rest() && !scenery(), "a scenery out of view: the others stay");
+        lights.scenery.Add(lights.stamp, spell, 1, kStride);
+        Tell(*lamps, frame);
+        Check(told(torch->position) && !told(spell->position), "what was noted in an earlier frame is forgotten");
+
+        frame.scenery = nullptr;
+        Tell(*lamps, frame);
+        Check(ModelList().empty() && MapList().size() == 1, "a map with a light file whose scenery cannot be told apart: no model's light");
+        frame.map = nullptr;
+        Tell(*lamps, frame);
+        Check(rest(), "without a light file they are told all the same");
+
+        // A light file without a light makes no lights: the map is as one without a file.
+        const auto none = PoolOf(maplighttest::MakeFile({}));
+        frame = lights.Of(), frame.map = none.get(), frame.generation = 2;
+        lights.scenery.Add(lights.stamp, torch, 1, kStride);
+        Tell(*lamps, frame);
+        Check(!none && rest() && MapList().empty(), "a light file without a light: every model's lights are told");
     }
 
     void Character()
@@ -432,6 +504,7 @@ int main()
 {
     Map();
     Models();
+    SceneryModels();
     Character();
     Service();
     Time(113);
