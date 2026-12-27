@@ -61,7 +61,7 @@ namespace scene::maplight
     /// 19h to 5h, a ramp between (the sun's height -cos(2 pi p) from -0.2 to 0.2). Assumed.
     float Daylight(float dayProgression);
 
-    /// The light's intensity and its colour's scale in full day. The owner settled on 1 for both, so Scale is 1 at every
+    /// The light's intensity and its colour's scale in full day. Both are 1, the files' own brightness: Scale is 1 at every
     /// time of day; the day's curve stays in Daylight for a scale that is not 1.
     inline constexpr float kIntensity = 1.0f;
     inline constexpr float kDayScale = 1.0f;

@@ -400,7 +400,7 @@ namespace
             const std::string name = path.substr(path.find_last_of("/\\") + 1);
             std::printf("%s: v%u, %zu point (stride 0x%X), %zu spot, %zu animations, %u other chunks\n", name.c_str(), f.version,
                         f.points.size(), f.pointStride, f.spots.size(), f.animations.size(), f.otherChunks);
-            Check(f.ok && f.version == 20 && !f.points.empty(), (name + ": read whole, version 20, point lights").c_str());
+            Check(f.ok && f.version == 20, (name + ": read whole, version 20").c_str());
             std::set<uint32_t> ids;
             uint32_t tiled = 0, all = 0, animIndex = 0, made = 0, finite = 0;
             for (const auto* list : {&f.points, &f.spots})
@@ -428,7 +428,8 @@ namespace
             Check(ids.size() == all, (name + ": every light id once").c_str());
             Check(tiled == all, (name + ": every light on the tile it names (positions in game coordinates)").c_str());
             Check(animIndex == all, (name + ": every MLTA index -1 or into MLTA").c_str());
-            Check(finite == made && made > 0, (name + ": every made light has finite terms, kEndLevel at its end").c_str());
+            // Some maps have a light file without a light.
+            Check(finite == made && (made > 0 || all == 0), (name + ": every made light has finite terms, kEndLevel at its end").c_str());
         }
     }
 }

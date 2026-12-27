@@ -323,7 +323,12 @@ int main()
         if (!in)
             continue; // MapLightsTest tells it
         const std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-        KeptOn(path.substr(path.find_last_of("/\\") + 1), Make(Parse(bytes)));
+        const std::string name = path.substr(path.find_last_of("/\\") + 1);
+        const Lights lights = Make(Parse(bytes));
+        if (lights.at.empty())
+            std::printf("%s: no light, no choice to keep\n", name.c_str()); // the state makes no lights of it (MapLightServiceTest)
+        else
+            KeptOn(name, lights);
     }
     return check::Finish();
 }

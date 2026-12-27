@@ -58,6 +58,39 @@ namespace
         Check(T().Lamps(kBox, lamps, 4, &reached) == 0 && reached == 0, "no map: no lamps");
     }
 
+    /// A light file without a light (a version chunk alone, as some maps have), after a map with lights.
+    void EmptyFile()
+    {
+        Settle(Line(6));
+        const uint32_t before = T().Generation();
+        const uint8_t bytes[12] = {'R', 'E', 'V', 'M', 4, 0, 0, 0, 20, 0, 0, 0};
+        const File file = Parse(bytes);
+        Check(file.ok && file.version == 20 && file.points.empty() && file.spots.empty(), "a version chunk alone is a whole file without a light");
+        const MapInfo info = S().Load("Empty", &file);
+        Check(info.hasFile && info.made == 0 && S().Loaded() && !S().Active() && !S().ActivePool() && T().Generation() != before,
+              "no light is made of it: the map is as one without a file");
+        bool wrote = false;
+        for (int frame = 0; frame < 3; ++frame)
+            wrote = S().Frame(0.5f, static_cast<double>(frame), {0.0f, 0.0f, 10.0f}) || wrote;
+        WXL_MapLightRows rows[4];
+        WXL_MapLightLamp lamps[4];
+        uint32_t reached = 77, frame = 0;
+        const float centre[3] = {0, 0, 0};
+        Check(!wrote && T().LightCount() == 0 && T().LightsInBox(kBox, kEye, rows, 4, &reached) == 0 && reached == 0 &&
+                  T().LightsInChunk(kBox, kEye, rows, 4, &reached) == 0 && T().LightsNear(centre, 50.0f, centre, rows, 4, nullptr) == 0 &&
+                  T().SharedLights(rows, 4, &frame) == 0 && T().Lamps(kBox, lamps, 4, &reached) == 0 && reached == 0,
+              "its frames write no colour and every query answers nothing");
+        SceneLight model = {};
+        Lighting lighting = {};
+        lighting.count = 1, lighting.lights[0] = &model;
+        std::string line;
+        S().NoteDraw(Kind::Model, lighting, {}, 0);
+        Check(!S().Probe(Kind::Model, lighting, line) && S().TakeMinute().draws.kept == 0, "a draw keeps the client's own light, none of the map");
+        S().Load("Empty", &file);
+        Settle(Line(6));
+        Check(S().Active() && T().LightCount() == 6, "and a map with lights has its own again after it");
+    }
+
     void MadeMap()
     {
         std::vector<Record> points = Line(6).points;
@@ -402,6 +435,7 @@ int main()
 {
     Contract();
     Absent();
+    EmptyFile();
     MadeMap();
     FrameColours();
     BoxQueries();
